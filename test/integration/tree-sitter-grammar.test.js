@@ -1,3 +1,5 @@
+const { describe, beforeEach, it } = require("node:test");
+const assert = require("node:assert/strict");
 // Asserts where the Tree-sitter grammar decides a URL ends.
 //
 // `text.hyperlink` is only ever injected in real use, but it is a registered
@@ -15,7 +17,7 @@ const LINK_SCOPE = "markup.underline.link.hyperlink";
 
 describe("Hyperlink Tree-sitter grammar", () => {
   const inspect = (editor) =>
-    editor.analyzeSyntax(require.resolve("./helpers/syntax-tree"), "inspect");
+    editor.analyzeSyntax(require.resolve("../../spec/helpers/syntax-tree"), "inspect");
   beforeEach(async () => {
     await lumine.packages.activatePackage("language-hyperlink");
   });
@@ -57,45 +59,50 @@ describe("Hyperlink Tree-sitter grammar", () => {
   async function expectLinkScopes(editor, expected) {
     const nodes = await links(editor);
     await editor.languageMode.refresh?.();
-    expect(nodes.map((node) => node.text)).toEqual(expected);
+    assert.deepEqual(
+      nodes.map((node) => node.text),
+      expected,
+    );
     for (const node of nodes) {
       const startScopes = editor
         .scopeDescriptorForBufferPosition(node.startPosition)
         .getScopesArray();
-      expect(startScopes.includes(LINK_SCOPE)).withContext(JSON.stringify(startScopes)).toBe(true);
+      assert.equal(startScopes.includes(LINK_SCOPE), true, JSON.stringify(startScopes));
       const inside = editor.getBuffer().positionForCharacterIndex(node.endIndex - 1);
-      expect(
+      assert.equal(
         editor.scopeDescriptorForBufferPosition(inside).getScopesArray().includes(LINK_SCOPE),
-      ).toBe(true);
+        true,
+      );
       // EOF has no character to the right and may report the preceding scope.
       if (node.endIndex < editor.getText().length) {
         const endScopes = editor
           .scopeDescriptorForBufferPosition(node.endPosition)
           .getScopesArray();
-        expect(endScopes.includes(LINK_SCOPE)).withContext(JSON.stringify(endScopes)).toBe(false);
+        assert.equal(endScopes.includes(LINK_SCOPE), false, JSON.stringify(endScopes));
       }
     }
   }
 
   describe("markdown delimiters", () => {
     it("stops at the closing paren of a link wrapped in emphasis", async () => {
-      expect(await linkIn("**[Lumine](https://github.com/lumine-code/lumine)**")).toBe(
+      assert.equal(
+        await linkIn("**[Lumine](https://github.com/lumine-code/lumine)**"),
         "https://github.com/lumine-code/lumine",
       );
-      expect(await linkIn("*[a](https://example.com)*")).toBe("https://example.com");
-      expect(await linkIn("~~[a](https://example.com)~~")).toBe("https://example.com");
+      assert.equal(await linkIn("*[a](https://example.com)*"), "https://example.com");
+      assert.equal(await linkIn("~~[a](https://example.com)~~"), "https://example.com");
     });
 
     it("stops at emphasis wrapped around a bare URL", async () => {
-      expect(await linkIn("see *https://example.com* italic")).toBe("https://example.com");
-      expect(await linkIn("see **https://example.com** bold")).toBe("https://example.com");
-      expect(await linkIn("see __https://example.com__ bold")).toBe("https://example.com");
-      expect(await linkIn("see `https://example.com` code")).toBe("https://example.com");
+      assert.equal(await linkIn("see *https://example.com* italic"), "https://example.com");
+      assert.equal(await linkIn("see **https://example.com** bold"), "https://example.com");
+      assert.equal(await linkIn("see __https://example.com__ bold"), "https://example.com");
+      assert.equal(await linkIn("see `https://example.com` code"), "https://example.com");
     });
 
     it("stops at a closing bracket or brace", async () => {
-      expect(await linkIn("https://example.com]**")).toBe("https://example.com");
-      expect(await linkIn("https://example.com}**")).toBe("https://example.com");
+      assert.equal(await linkIn("https://example.com]**"), "https://example.com");
+      assert.equal(await linkIn("https://example.com}**"), "https://example.com");
     });
   });
 
@@ -113,7 +120,7 @@ describe("Hyperlink Tree-sitter grammar", () => {
       ]) {
         const editor = await openText(text);
         await expectLinkScopes(editor, expected);
-        expect((await inspect(editor)).hasError).toBe(false);
+        assert.equal((await inspect(editor)).hasError, false);
       }
     });
 
@@ -132,10 +139,10 @@ describe("Hyperlink Tree-sitter grammar", () => {
       editor.setText("https://example.com/a(https://other.example/path)");
       await editor.languageMode.atTransactionEnd();
       await expectLinkScopes(editor, ["https://example.com/a", "https://other.example/path"]);
-      expect((await inspect(editor)).hasError).toBe(false);
+      assert.equal((await inspect(editor)).hasError, false);
     });
 
-    it("keeps root parser work linear for repeated incomplete URL groups", async () => {
+    it("keeps root parser work linear for repeated incomplete URL groups", async (t) => {
       // This parser-operation diagnostic attaches a logger to the common
       // parsing engine. The URL/runtime cases exercise the selected backend.
       const previous = lumine.grammars.syntaxExecution;
@@ -149,7 +156,7 @@ describe("Hyperlink Tree-sitter grammar", () => {
           let consumed = 0;
           let processed = 0;
           let reduced = 0;
-          spyOn(languageMode, "acquireParserForLanguage").and.callFake(function (...args) {
+          t.mock.method(languageMode, "acquireParserForLanguage", function (...args) {
             const parser = acquire.apply(this, args);
             parsers.add(parser);
             parser.setLogger((message) => {
@@ -163,12 +170,12 @@ describe("Hyperlink Tree-sitter grammar", () => {
             const source = "https://x(".repeat(count);
             editor.setText(source);
             await languageMode.atTransactionEnd();
-            expect((await links(editor)).length).toBe(count);
-            expect((await inspect(editor)).hasError).toBe(false);
-            expect(consumed).toBeGreaterThan(0);
-            expect(consumed).toBeLessThan(source.length * 8);
-            expect(processed).toBeLessThan(source.length * 5);
-            expect(reduced).toBeLessThan(source.length * 5);
+            assert.equal((await links(editor)).length, count);
+            assert.equal((await inspect(editor)).hasError, false);
+            assert.ok(consumed > 0);
+            assert.ok(consumed < source.length * 8);
+            assert.ok(processed < source.length * 5);
+            assert.ok(reduced < source.length * 5);
             await expectLinkScopes(editor, Array(count).fill("https://x"));
           } finally {
             for (const parser of parsers) parser.setLogger(null);
@@ -180,24 +187,25 @@ describe("Hyperlink Tree-sitter grammar", () => {
     });
 
     it("keeps a paired pair", async () => {
-      expect(await linkIn("(see https://en.wikipedia.org/wiki/Foo_(bar))")).toBe(
+      assert.equal(
+        await linkIn("(see https://en.wikipedia.org/wiki/Foo_(bar))"),
         "https://en.wikipedia.org/wiki/Foo_(bar)",
       );
     });
 
     it("keeps nested paired pairs", async () => {
-      expect(await linkIn("https://example.com/a(b(c)d)e")).toBe("https://example.com/a(b(c)d)e");
+      assert.equal(await linkIn("https://example.com/a(b(c)d)e"), "https://example.com/a(b(c)d)e");
     });
 
     it("stops at an unpaired closing paren", async () => {
-      expect(await linkIn("https://example.com)x")).toBe("https://example.com");
-      expect(await linkIn("[a](https://example.com)")).toBe("https://example.com");
+      assert.equal(await linkIn("https://example.com)x"), "https://example.com");
+      assert.equal(await linkIn("[a](https://example.com)"), "https://example.com");
     });
 
     it("stops before an incomplete opening group", async () => {
-      expect(await linkIn("https://example.com/a(b")).toBe("https://example.com/a");
-      expect(await linkIn("https://example.com/a(b(c)d")).toBe("https://example.com/a");
-      expect(await linkIn("https://example.com/a(b)c(d")).toBe("https://example.com/a(b)c");
+      assert.equal(await linkIn("https://example.com/a(b"), "https://example.com/a");
+      assert.equal(await linkIn("https://example.com/a(b(c)d"), "https://example.com/a");
+      assert.equal(await linkIn("https://example.com/a(b)c(d"), "https://example.com/a(b)c");
     });
   });
 
@@ -209,7 +217,7 @@ describe("Hyperlink Tree-sitter grammar", () => {
         `\\href{${url}}{Caltrans, Trenching and Shoring Manual, rozdział 8}`,
       );
       await expectLinkScopes(editor, [url]);
-      expect((await inspect(editor)).hasError).toBe(false);
+      assert.equal((await inspect(editor)).hasError, false);
     });
 
     it("stops at raw braces within paths and queries", async () => {
@@ -222,7 +230,7 @@ describe("Hyperlink Tree-sitter grammar", () => {
         const editor = await openText(text);
         const expected = text.slice(0, text.search(/[{}]/));
         await expectLinkScopes(editor, [expected]);
-        expect((await inspect(editor)).hasError).toBe(false);
+        assert.equal((await inspect(editor)).hasError, false);
       }
     });
 
@@ -230,19 +238,21 @@ describe("Hyperlink Tree-sitter grammar", () => {
       const url = "https://example.com/%7Bname%7D?q=%7bvalue%7d&next=1";
       const editor = await openText(`\\href{${url}}{Label}`);
       await expectLinkScopes(editor, [url]);
-      expect((await inspect(editor)).hasError).toBe(false);
+      assert.equal((await inspect(editor)).hasError, false);
     });
   });
 
   describe("URLs that keep their punctuation", () => {
     it("keeps characters that only look like delimiters mid-URL", async () => {
-      expect(await linkIn("https://example.com/a_b/c-d")).toBe("https://example.com/a_b/c-d");
-      expect(await linkIn("https://example.com/a*b/c")).toBe("https://example.com/a*b/c");
-      expect(await linkIn("https://example.com/~user")).toBe("https://example.com/~user");
-      expect(await linkIn("https://example.com/?filter[name]=x")).toBe(
+      assert.equal(await linkIn("https://example.com/a_b/c-d"), "https://example.com/a_b/c-d");
+      assert.equal(await linkIn("https://example.com/a*b/c"), "https://example.com/a*b/c");
+      assert.equal(await linkIn("https://example.com/~user"), "https://example.com/~user");
+      assert.equal(
+        await linkIn("https://example.com/?filter[name]=x"),
         "https://example.com/?filter[name]=x",
       );
-      expect(await linkIn("https://user@example.com:8080/x?a=1&b=2")).toBe(
+      assert.equal(
+        await linkIn("https://user@example.com:8080/x?a=1&b=2"),
         "https://user@example.com:8080/x?a=1&b=2",
       );
     });
@@ -250,50 +260,61 @@ describe("Hyperlink Tree-sitter grammar", () => {
 
   describe("URLs before trailing prose", () => {
     it("recognizes a URL after a NUL character", async () => {
-      expect(await linkIn("\0https://example.com/a\0")).toBe("https://example.com/a");
+      assert.equal(await linkIn("\0https://example.com/a\0"), "https://example.com/a");
     });
 
     it("keeps the complete query string", async () => {
-      expect(await linkIn("before https://example.com/path?q=1 after")).toBe(
+      assert.equal(
+        await linkIn("before https://example.com/path?q=1 after"),
         "https://example.com/path?q=1",
       );
-      expect(await linkIn("before https://example.com/?filter[name]=x&page=2 after")).toBe(
+      assert.equal(
+        await linkIn("before https://example.com/?filter[name]=x&page=2 after"),
         "https://example.com/?filter[name]=x&page=2",
       );
-      expect(await linkIn("before https://example.com/foo?first=1;second=2 after")).toBe(
+      assert.equal(
+        await linkIn("before https://example.com/foo?first=1;second=2 after"),
         "https://example.com/foo?first=1;second=2",
       );
-      expect(await linkIn("before https://example.com/foo?first=1?second=2 after")).toBe(
+      assert.equal(
+        await linkIn("before https://example.com/foo?first=1?second=2 after"),
         "https://example.com/foo?first=1?second=2",
       );
     });
 
     it("keeps punctuation inside the path", async () => {
-      expect(await linkIn("before https://example.com/a_b/file.name after")).toBe(
+      assert.equal(
+        await linkIn("before https://example.com/a_b/file.name after"),
         "https://example.com/a_b/file.name",
       );
-      expect(await linkIn("before https://example.com/a,b:c;d after")).toBe(
+      assert.equal(
+        await linkIn("before https://example.com/a,b:c;d after"),
         "https://example.com/a,b:c;d",
       );
     });
 
     it("keeps fragments with and without a query", async () => {
-      expect(await linkIn("before https://example.com/path#section after")).toBe(
+      assert.equal(
+        await linkIn("before https://example.com/path#section after"),
         "https://example.com/path#section",
       );
-      expect(await linkIn("before https://example.com/path?q=1#section after")).toBe(
+      assert.equal(
+        await linkIn("before https://example.com/path?q=1#section after"),
         "https://example.com/path?q=1#section",
       );
     });
 
     it("stops at prose punctuation and surrounding delimiters after a query", async () => {
-      expect(await linkIn("before (https://example.com/path?q=1). after")).toBe(
+      assert.equal(
+        await linkIn("before (https://example.com/path?q=1). after"),
         "https://example.com/path?q=1",
       );
-      expect(await linkIn("before **[site](https://example.com/path?q=1)** after")).toBe(
+      assert.equal(
+        await linkIn("before **[site](https://example.com/path?q=1)** after"),
         "https://example.com/path?q=1",
       );
-      expect(await linkIn("before <https://example.com/path?q=1> after")).toBe(
+      assert.equal(
+        await linkIn("before <https://example.com/path?q=1> after"),
         "https://example.com/path?q=1",
       );
     });
@@ -306,14 +327,15 @@ describe("Hyperlink Tree-sitter grammar", () => {
     // way. Recorded so a future change to the character classes has to argue
     // with them rather than discover them.
     it("trims a genuine trailing asterisk or underscore", async () => {
-      expect(await linkIn("https://api.example.com/search?q=*")).toBe(
+      assert.equal(
+        await linkIn("https://api.example.com/search?q=*"),
         "https://api.example.com/search?q=",
       );
-      expect(await linkIn("https://example.com/foo_")).toBe("https://example.com/foo");
+      assert.equal(await linkIn("https://example.com/foo_"), "https://example.com/foo");
     });
 
     it("cuts a URL short at an unpaired closing paren in its path", async () => {
-      expect(await linkIn("https://example.com/a)b/c")).toBe("https://example.com/a");
+      assert.equal(await linkIn("https://example.com/a)b/c"), "https://example.com/a");
     });
   });
 });

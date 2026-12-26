@@ -1,12 +1,14 @@
+const { describe, beforeEach, it } = require("node:test");
+const assert = require("node:assert/strict");
 describe("hyperlink injection service", () => {
   beforeEach(async () => {
     await lumine.packages.activatePackage("language-hyperlink");
   });
 
-  it("returns one disposable that owns every registered node type", () => {
+  it("returns one disposable that owns every registered node type", (t) => {
     const registrations = [];
-    spyOn(lumine.grammars, "addInjectionPoint").and.callFake(() => {
-      const registration = { dispose: jasmine.createSpy("dispose") };
+    t.mock.method(lumine.grammars, "addInjectionPoint", () => {
+      const registration = { dispose: t.mock.fn() };
       registrations.push(registration);
       return registration;
     });
@@ -18,15 +20,15 @@ describe("hyperlink injection service", () => {
       types: ["comment", "string"],
     });
 
-    expect(registrations.length).toBe(2);
+    assert.equal(registrations.length, 2);
     disposable.dispose();
-    expect(registrations[0].dispose).toHaveBeenCalled();
-    expect(registrations[1].dispose).toHaveBeenCalled();
+    assert.ok(registrations[0].dispose.mock.callCount() > 0);
+    assert.ok(registrations[1].dispose.mock.callCount() > 0);
   });
 
-  it("preserves URL eligibility and declarative overrides", () => {
+  it("preserves URL eligibility and declarative overrides", (t) => {
     const points = [];
-    spyOn(lumine.grammars, "addInjectionPoint").and.callFake((_scope, point) => {
+    t.mock.method(lumine.grammars, "addInjectionPoint", (_scope, point) => {
       points.push(point);
       return { dispose() {} };
     });
@@ -35,11 +37,11 @@ describe("hyperlink injection service", () => {
       .mainModule.provideHyperlinkInjection();
     const ordinary = { text: "an ordinary comment" };
     for (const text of ["http://example.com", "https://example.com"]) {
-      expect(service.testText(text)).toBe(true);
-      expect(service.testText(text)).toBe(true);
+      assert.equal(service.testText(text), true);
+      assert.equal(service.testText(text), true);
     }
     for (const text of [ordinary.text, "nothttps://example.com", "ftp://example.com"])
-      expect(service.testText(text)).toBe(false);
+      assert.equal(service.testText(text), false);
 
     service.addInjectionPoint("source.test", { types: "comment" });
     service.addInjectionPoint("source.test", {
@@ -47,8 +49,8 @@ describe("hyperlink injection service", () => {
       language: "hyperlink",
     });
     service.addInjectionPoint("source.test", { types: "comment", language: null });
-    expect(points[0].language(ordinary)).toBeUndefined();
-    expect(points[1].language(ordinary)).toBe("hyperlink");
-    expect(points[2].language({ text: "https://example.com" })).toBeNull();
+    assert.equal(points[0].language(ordinary), undefined);
+    assert.equal(points[1].language(ordinary), "hyperlink");
+    assert.equal(points[2].language({ text: "https://example.com" }), null);
   });
 });

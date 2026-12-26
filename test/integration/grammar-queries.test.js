@@ -1,3 +1,5 @@
+const { describe, beforeEach, it } = require("node:test");
+const assert = require("node:assert/strict");
 const path = require("path");
 
 // Compiles every query this package declares against its committed wasm.
@@ -19,8 +21,7 @@ describe(`${PACKAGE_NAME} Tree-sitter queries`, () => {
   let grammars;
 
   beforeEach(async () => {
-    jasmine.useRealClock();
-    const pack = await lumine.packages.activatePackage(path.resolve(__dirname, ".."));
+    const pack = await lumine.packages.activatePackage(path.resolve(__dirname, "../.."));
 
     // Every bundled grammar is registered too; keep only this package's.
     grammars = pack.grammars
@@ -29,7 +30,7 @@ describe(`${PACKAGE_NAME} Tree-sitter queries`, () => {
   });
 
   it(`registers all ${EXPECTED_GRAMMARS} Tree-sitter grammar config(s)`, () => {
-    expect(grammars.length).toBe(EXPECTED_GRAMMARS);
+    assert.equal(grammars.length, EXPECTED_GRAMMARS);
   });
 
   it("loads every parser and compiles every query", async () => {
@@ -48,6 +49,6 @@ describe(`${PACKAGE_NAME} Tree-sitter queries`, () => {
         }
       }
     }
-    expect(failures).toEqual([]);
+    assert.deepEqual(failures, []);
   });
 });

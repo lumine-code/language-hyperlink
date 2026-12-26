@@ -1,3 +1,5 @@
+const { describe, beforeEach, it } = require("node:test");
+const assert = require("node:assert/strict");
 const path = require("path");
 
 // Hyperlink is an injection-only grammar, so its representative sample uses
@@ -11,7 +13,9 @@ describe("Hyperlink sample fixture", () => {
   });
 
   it("highlights an inline-code URL through the Markdown hyperlink injection", async () => {
-    const editor = await lumine.workspace.open(path.join(__dirname, "fixtures", "sample.md"));
+    const editor = await lumine.workspace.open(
+      path.join(__dirname, "../../spec/fixtures", "sample.md"),
+    );
     const languageMode = editor.getBuffer().getLanguageMode();
     await languageMode.ready;
     await languageMode.atTransactionEnd();
@@ -20,12 +24,15 @@ describe("Hyperlink sample fixture", () => {
     // code spans, where this package must still own the URL's complete scope.
     const needle = "https://example.com/docs?view=compact&lang=en";
     const index = editor.getText().indexOf(needle);
-    expect(index).not.toBe(-1);
+    assert.notEqual(index, -1);
     const position = editor.getBuffer().positionForCharacterIndex(index);
 
-    expect(editor.getGrammar().scopeName).toBe("source.gfm");
-    const root = await editor.analyzeSyntax(require.resolve("./helpers/syntax-tree"), "inspect");
-    expect(root.hasError).toBe(false);
+    assert.equal(editor.getGrammar().scopeName, "source.gfm");
+    const root = await editor.analyzeSyntax(
+      require.resolve("../../spec/helpers/syntax-tree"),
+      "inspect",
+    );
+    assert.equal(root.hasError, false);
     languageMode.requestHighlighting(editor, [[position.row, position.row]]);
     await languageMode.refresh?.();
     await languageMode.presentation?.flush();
@@ -36,13 +43,13 @@ describe("Hyperlink sample fixture", () => {
         .includes("markup.underline.link.hyperlink"),
     );
     const scopes = editor.scopeDescriptorForBufferPosition(position).getScopesArray();
-    expect(scopes).toContain("markup.raw.inline.gfm");
-    expect(scopes).not.toContain("markup.underline.link.gfm");
+    assert.ok(scopes.includes("markup.raw.inline.gfm"));
+    assert.ok(!scopes.includes("markup.underline.link.gfm"));
     const range = await editor.bufferRangeForScopeAtPosition(
       ".markup.underline.link.hyperlink",
       position,
     );
     const end = editor.getBuffer().positionForCharacterIndex(index + needle.length);
-    expect(range.serialize()).toEqual([position.toArray(), end.toArray()]);
+    assert.deepEqual(range.serialize(), [position.toArray(), end.toArray()]);
   });
 });
